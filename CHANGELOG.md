@@ -22,6 +22,8 @@
 * Preserve the "Create inventory" and "Receiving workflow" fields values according to the form value precedence rules. Refs UIOR-1582.
 * Show which export integration applies to a PO line. Refs UIOR-1556.
 * Prefill "Expected receipt date" and "Expected activation" of a PO line from the vendor's intervals. Refs UIOR-1591.
+* Add "Export date" column to the order lines list and show export dates in the tenant time zone. Refs UIOR-1497.
+* Add "Export now" action to order details. Refs UIOR-1561.
 
 ## [9.0.5](https://github.com/folio-org/ui-orders/tree/v9.0.5) (2026-07-20)
 [Full Changelog](https://github.com/folio-org/ui-orders/compare/v9.0.4...v9.0.5)

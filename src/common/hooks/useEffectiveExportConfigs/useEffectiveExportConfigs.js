@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { useQuery } from 'react-query';
+import uniqBy from 'lodash/uniqBy';
+import { useQueries } from 'react-query';
 
 import {
   useNamespace,
@@ -7,12 +7,41 @@ import {
 } from '@folio/stripes/core';
 import { FOLIO_EXPORT_TYPE } from '@folio/stripes-acq-components';
 
-export const EFFECTIVE_EXPORT_CONFIGS_API = 'data-export-spring/effective-configs';
-
+const EFFECTIVE_CONFIGS_API = 'data-export-spring/effective-configs';
 const NO_CONFIGS = [];
 
-// An omitted vendorAccount disables the account filter in the backend; an empty
-// one stands for a line without an account number. So it is always sent.
+/**
+ * The lookup of the ordering integrations that apply to a PO line with the
+ * given acquisition method and vendor account (MODEXPS-323). With `scheduled`
+ * only the integrations that have a schedule are returned.
+ */
+export const getEffectiveExportConfigsQuery = ({
+  ky,
+  namespace,
+  vendorId,
+  acquisitionMethod,
+  vendorAccount,
+  scheduled = false,
+}) => {
+  const searchParams = {
+    vendorId,
+    type: FOLIO_EXPORT_TYPE.EDIFACT_ORDERS_EXPORT,
+    acquisitionMethod,
+    // An omitted vendorAccount switches the account filter off; an empty one
+    // stands for a line without an account number.
+    vendorAccount: vendorAccount ?? '',
+    ...(scheduled && { scheduled }),
+  };
+
+  return {
+    queryKey: [namespace, searchParams],
+    queryFn: ({ signal }) => ky
+      .get(EFFECTIVE_CONFIGS_API, { searchParams, signal })
+      .json()
+      .then(({ configs = NO_CONFIGS }) => configs),
+  };
+};
+
 const getCriteria = (line) => ({
   acquisitionMethod: line.acquisitionMethod,
   vendorAccount: line.vendorDetail?.vendorAccount ?? '',
@@ -21,60 +50,30 @@ const getCriteria = (line) => ({
 const getCriteriaKey = ({ acquisitionMethod, vendorAccount }) => `${acquisitionMethod}:${vendorAccount}`;
 
 /**
- * Asks the backend which ordering integrations apply to the PO lines (MODEXPS-323).
- * The endpoint matches by field values, so lines sharing the acquisition method and
- * vendor account are covered by one lookup.
+ * The ordering integrations that apply to each of the PO lines. Lines with the
+ * same acquisition method and vendor account share one lookup.
  */
-export const useEffectiveExportConfigs = ({ vendorId, poLines = [] }) => {
+export const useEffectiveExportConfigs = ({ vendorId, poLines }) => {
   const ky = useOkapiKy();
   const [namespace] = useNamespace({ key: 'effective-export-configs' });
 
-  // Without an acquisition method nothing matches, and the endpoint rejects an
-  // empty one.
-  const criteriaList = useMemo(() => {
-    const byKey = poLines
-      .filter((line) => line.acquisitionMethod)
-      .map(getCriteria)
-      .map((criteria) => [getCriteriaKey(criteria), criteria]);
+  const criteriaList = uniqBy(poLines.map(getCriteria), getCriteriaKey);
 
-    return [...new Map(byKey).values()];
-  }, [poLines]);
+  const queries = useQueries(criteriaList.map((criteria) => (
+    getEffectiveExportConfigsQuery({ ky, namespace, vendorId, ...criteria })
+  )));
 
-  const {
-    data,
-    isError,
-    isFetching,
-  } = useQuery({
-    queryKey: [namespace, vendorId, criteriaList],
-    enabled: Boolean(vendorId && criteriaList.length),
-    queryFn: ({ signal }) => Promise.all(criteriaList.map(async (criteria) => {
-      const searchParams = {
-        vendorId,
-        type: FOLIO_EXPORT_TYPE.EDIFACT_ORDERS_EXPORT,
-        ...criteria,
-      };
+  const configsByCriteriaKey = Object.fromEntries(
+    criteriaList.map((criteria, index) => [getCriteriaKey(criteria), queries[index].data]),
+  );
 
-      const { configs = NO_CONFIGS } = await ky
-        .get(EFFECTIVE_EXPORT_CONFIGS_API, { searchParams, signal })
-        .json();
-
-      return [getCriteriaKey(criteria), configs];
-    })),
-  });
-
-  const configsByLineId = useMemo(() => {
-    const byKey = new Map(data);
-
-    return poLines.reduce((acc, line) => {
-      acc[line.id] = byKey.get(getCriteriaKey(getCriteria(line))) ?? NO_CONFIGS;
-
-      return acc;
-    }, {});
-  }, [poLines, data]);
+  const configsByLineId = Object.fromEntries(
+    poLines.map((line) => [line.id, configsByCriteriaKey[getCriteriaKey(getCriteria(line))] ?? NO_CONFIGS]),
+  );
 
   return {
     configsByLineId,
-    isError,
-    isFetching,
+    isError: queries.some(({ isError }) => isError),
+    isFetching: queries.some(({ isFetching }) => isFetching),
   };
 };

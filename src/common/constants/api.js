@@ -5,6 +5,7 @@ import {
 
 export const AUDIT_ACQ_EVENTS_API = 'audit-data/acquisition';
 export const CLAIM_SEQUENCES_API = 'orders-storage/claim-sequences';
+export const EXPORT_JOBS_API = 'data-export-spring/jobs';
 export const INSTANCE_STATUSES_API = 'instance-statuses';
 export const INSTANCE_TYPES_API = 'instance-types';
 export const INVOICES_API = 'invoice/invoices';

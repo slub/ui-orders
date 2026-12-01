@@ -66,6 +66,11 @@ export const VALIDATION_ERRORS = {
 
 export const CANCEL_ORDER_REASON = 'Cancelled';
 
+export const EXPORT_JOB_STATUS = {
+  successful: 'SUCCESSFUL',
+  failed: 'FAILED',
+};
+
 export const REEXPORT_SOURCES = {
   order: 'order',
   orderLine: 'orderLine',

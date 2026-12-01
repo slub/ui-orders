@@ -79,6 +79,7 @@ export const usePurchaseOrderResources = (orderId, fiscalYearId) => {
   const {
     isLoading: isExportHistoryLoading,
     exportHistory,
+    refetch: refetchExportHistory,
   } = useExportHistory(poLineIds);
 
   const {
@@ -110,6 +111,7 @@ export const usePurchaseOrderResources = (orderId, fiscalYearId) => {
     orderInvoiceRelationships,
     orderLines,
     orderTemplate,
+    refetchExportHistory,
     refetchFiscalYears,
     refetchOrder,
     refetchOrderLines,

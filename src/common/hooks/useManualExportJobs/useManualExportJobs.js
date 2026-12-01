@@ -2,78 +2,58 @@ import {
   useEffect,
   useState,
 } from 'react';
-import { useQuery } from 'react-query';
+import { useQueries } from 'react-query';
 
 import {
   useNamespace,
   useOkapiKy,
 } from '@folio/stripes/core';
 
-export const EXPORT_JOBS_API = 'data-export-spring/jobs';
+import {
+  EXPORT_JOB_STATUS,
+  EXPORT_JOBS_API,
+} from '../../constants';
 
-export const EXPORT_JOB_STATUSES = {
-  SCHEDULED: 'SCHEDULED',
-  IN_PROGRESS: 'IN_PROGRESS',
-  SUCCESSFUL: 'SUCCESSFUL',
-  FAILED: 'FAILED',
-};
+const POLL_INTERVAL = 2000;
+const POLL_TIMEOUT = 20000;
 
-const FINAL_STATUSES = [EXPORT_JOB_STATUSES.SUCCESSFUL, EXPORT_JOB_STATUSES.FAILED];
-
-export const POLL_INTERVAL = 2000;
-export const POLL_TIMEOUT = 20000;
-
-const isFinished = (job) => FINAL_STATUSES.includes(job?.status);
+const isFinished = (job) => [EXPORT_JOB_STATUS.successful, EXPORT_JOB_STATUS.failed].includes(job?.status);
 
 /**
- * Follows up on the jobs created by a manual export. The trigger request only
- * confirms that a job was created; everything that fails afterwards - a broken
- * configuration, a missing template, or no matching PO lines at all - shows up
- * only here, in the job's `errorDetails`.
+ * Follows the jobs of a manual export until all of them are finished. The
+ * request that starts an export only confirms that the job exists, whatever
+ * fails afterwards shows up in the job alone.
  *
- * Execution runs through Kafka, so a result may take a while or not arrive while
- * the modal is open. Polling therefore stops after POLL_TIMEOUT and the caller
- * falls back to pointing at the export manager.
+ * A job is run through Kafka and may take longer than a user waits, so the
+ * polling stops after POLL_TIMEOUT.
  */
-export const useManualExportJobs = (jobIds = []) => {
+export const useManualExportJobs = (jobIds) => {
   const ky = useOkapiKy();
   const [namespace] = useNamespace({ key: 'manual-export-jobs' });
-  const [refetchInterval, setRefetchInterval] = useState(POLL_INTERVAL);
   const [hasTimedOut, setHasTimedOut] = useState(false);
 
-  // Restart whenever a new export was triggered.
+  const isEnabled = Boolean(jobIds.length);
+
   useEffect(() => {
-    setRefetchInterval(jobIds.length ? POLL_INTERVAL : 0);
-    setHasTimedOut(false);
+    if (!isEnabled) return undefined;
 
-    if (!jobIds.length) return undefined;
-
-    const timer = setTimeout(() => {
-      setRefetchInterval(0);
-      setHasTimedOut(true);
-    }, POLL_TIMEOUT);
+    const timer = setTimeout(() => setHasTimedOut(true), POLL_TIMEOUT);
 
     return () => clearTimeout(timer);
-  }, [jobIds]);
+  }, [isEnabled]);
 
-  const { data = [] } = useQuery({
-    queryKey: [namespace, jobIds],
-    enabled: Boolean(jobIds.length),
-    refetchInterval,
-    queryFn: ({ signal }) => Promise.all(
-      jobIds.map((jobId) => ky.get(`${EXPORT_JOBS_API}/${jobId}`, { signal }).json()),
-    ),
-  });
-
-  const isComplete = Boolean(data.length) && data.every(isFinished);
-
-  useEffect(() => {
-    if (isComplete) setRefetchInterval(0);
-  }, [isComplete]);
+  // One query per job, so a job that can not be loaded does not hide the others.
+  const queries = useQueries(jobIds.map((jobId) => ({
+    queryKey: [namespace, jobId],
+    queryFn: ({ signal }) => ky.get(`${EXPORT_JOBS_API}/${jobId}`, { signal }).json(),
+    refetchInterval: (job) => (hasTimedOut || isFinished(job) ? false : POLL_INTERVAL),
+    // The timeout runs in a hidden tab as well, so the polling has to.
+    refetchIntervalInBackground: true,
+  })));
 
   return {
-    jobs: data,
-    isComplete,
+    jobs: queries.map(({ data }) => data).filter(Boolean),
+    isComplete: isEnabled && queries.every(({ data }) => isFinished(data)),
     hasTimedOut,
   };
 };

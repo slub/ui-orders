@@ -5,9 +5,9 @@ import {
   useOkapiKy,
   useStripes,
 } from '@folio/stripes/core';
-import { FOLIO_EXPORT_TYPE } from '@folio/stripes-acq-components';
 
-const EFFECTIVE_CONFIGS_API = 'data-export-spring/effective-configs';
+import { getEffectiveExportConfigsQuery } from '../useEffectiveExportConfigs/useEffectiveExportConfigs';
+
 const EFFECTIVE_CONFIGS_PERMISSION = 'data-export.effective-configs.collection.get';
 const NO_CONFIGS = [];
 // Long enough for the checkbox lookup and the hint to share one request.
@@ -17,28 +17,12 @@ export const AUTOMATIC_EXPORT_CONFIGS_NAMESPACE = 'automatic-export-configs';
 
 /**
  * The lookup of the scheduled ordering integrations that export a PO line with
- * the given acquisition method and vendor account (MODEXPS-323).
+ * the given acquisition method and vendor account.
  */
-export const getAutomaticExportConfigsQuery = ({ ky, namespace, vendorId, acquisitionMethod, vendorAccount }) => {
-  const searchParams = {
-    vendorId,
-    type: FOLIO_EXPORT_TYPE.EDIFACT_ORDERS_EXPORT,
-    acquisitionMethod,
-    // An omitted vendorAccount switches the account filter off; an empty one
-    // stands for a line without an account number.
-    vendorAccount: vendorAccount ?? '',
-    scheduled: true,
-  };
-
-  return {
-    queryKey: [namespace, vendorId, acquisitionMethod, searchParams.vendorAccount],
-    queryFn: ({ signal }) => ky
-      .get(EFFECTIVE_CONFIGS_API, { searchParams, signal })
-      .json()
-      .then(({ configs = NO_CONFIGS }) => configs),
-    staleTime: STALE_TIME,
-  };
-};
+export const getAutomaticExportConfigsQuery = (criteria) => ({
+  ...getEffectiveExportConfigsQuery({ ...criteria, scheduled: true }),
+  staleTime: STALE_TIME,
+});
 
 /**
  * `configs` is undefined as long as there is no answer: the lookup is switched

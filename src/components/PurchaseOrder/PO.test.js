@@ -36,6 +36,7 @@ import {
   useOrderMutation,
   usePurchaseOrderResources,
 } from './hooks';
+import { ManualExportModal } from './ManualExportModal';
 import PO from './PO';
 
 const mockHandleOrderUpdateError = jest.fn();
@@ -66,6 +67,9 @@ jest.mock('./hooks', () => ({
   ...jest.requireActual('./hooks'),
   useOrderMutation: jest.fn(() => ({ updateOrder: jest.fn(() => Promise.resolve()) })),
   usePurchaseOrderResources: jest.fn(),
+}));
+jest.mock('./ManualExportModal', () => ({
+  ManualExportModal: jest.fn(() => 'ManualExportModal'),
 }));
 
 const ORDER = {
@@ -112,6 +116,7 @@ const orderRelatedData = {
   orderInvoiceRelationships: [],
   orderLines: [],
   orderTemplate: {},
+  refetchExportHistory: jest.fn(),
   refetchFiscalYears: jest.fn(),
   refetchOrder: jest.fn(),
   refetchOrderLines: jest.fn(),
@@ -472,6 +477,33 @@ describe('PO actions', () => {
       await act(async () => user.click(reexportConfirmBtn));
 
       expect(orderRelatedData.refetchOrder).toHaveBeenCalled();
+    });
+
+    it('should open the manual export of the order lines', async () => {
+      renderComponent();
+
+      const manualExportBtn = await screen.findByTestId('manual-export-order-button');
+
+      await act(async () => user.click(manualExportBtn));
+
+      expect(screen.getByText('ManualExportModal')).toBeInTheDocument();
+      expect(ManualExportModal.mock.calls[0][0]).toEqual(expect.objectContaining({
+        order: expect.objectContaining({ id: ORDER.id }),
+        poLines: orderRelatedData.orderLines,
+      }));
+    });
+
+    it('should load the order, its lines and the export history again after a manual export', async () => {
+      renderComponent();
+
+      const manualExportBtn = await screen.findByTestId('manual-export-order-button');
+
+      await act(async () => user.click(manualExportBtn));
+      act(() => ManualExportModal.mock.calls[0][0].onExported());
+
+      expect(orderRelatedData.refetchOrder).toHaveBeenCalled();
+      expect(orderRelatedData.refetchOrderLines).toHaveBeenCalled();
+      expect(orderRelatedData.refetchExportHistory).toHaveBeenCalled();
     });
   });
 

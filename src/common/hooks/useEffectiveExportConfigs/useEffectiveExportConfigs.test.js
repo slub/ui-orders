@@ -1,25 +1,27 @@
 import { QueryClient, QueryClientProvider } from 'react-query';
 
-import {
-  renderHook,
-  waitFor,
-} from '@folio/jest-config-stripes/testing-library/react';
+import { renderHook, waitFor } from '@folio/jest-config-stripes/testing-library/react';
 import { useOkapiKy } from '@folio/stripes/core';
 
 import { useEffectiveExportConfigs } from './useEffectiveExportConfigs';
 
-const API = 'data-export-spring/effective-configs';
-
 const vendorId = 'vendor-id';
 const poLines = [
-  { id: 'line-1', acquisitionMethod: 'method-1', vendorDetail: { vendorAccount: 'account-1' } },
-  { id: 'line-2', acquisitionMethod: 'method-1', vendorDetail: { vendorAccount: 'account-1' } },
-  { id: 'line-3', acquisitionMethod: 'method-2' },
-  { id: 'line-4' },
+  { id: 'line-1', acquisitionMethod: 'purchase', vendorDetail: { vendorAccount: '12345' } },
+  { id: 'line-2', acquisitionMethod: 'purchase', vendorDetail: { vendorAccount: '12345' } },
+  { id: 'line-3', acquisitionMethod: 'gift' },
 ];
+const configsByAcquisitionMethod = {
+  purchase: [{ id: 'purchase-config' }],
+  gift: [{ id: 'gift-config' }, { id: 'default-config' }],
+};
 
-const renderTestHook = () => {
+const kyGet = jest.fn();
+
+const renderUseEffectiveExportConfigs = () => {
+  // Like the client of stripes-core, which does not retry failed requests.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // eslint-disable-next-line react/prop-types
   const wrapper = ({ children }) => (
     <QueryClientProvider client={queryClient}>
       {children}
@@ -30,66 +32,61 @@ const renderTestHook = () => {
 };
 
 describe('useEffectiveExportConfigs', () => {
-  const kyMock = {
-    get: jest.fn((_url, { searchParams }) => ({
-      json: () => Promise.resolve({ configs: [{ id: `config-${searchParams.acquisitionMethod}` }] }),
-    })),
-  };
-
   beforeEach(() => {
-    kyMock.get.mockClear();
-    useOkapiKy
-      .mockClear()
-      .mockReturnValue(kyMock);
-  });
-
-  it('should look up each combination of acquisition method and vendor account once', async () => {
-    const { result } = renderTestHook();
-
-    await waitFor(() => expect(result.current.isFetching).toBe(false));
-
-    // Lines 1 and 2 share a combination, line 4 has no acquisition method.
-    expect(kyMock.get).toHaveBeenCalledTimes(2);
-    expect(kyMock.get).toHaveBeenCalledWith(API, expect.objectContaining({
-      searchParams: {
-        vendorId,
-        type: 'EDIFACT_ORDERS_EXPORT',
-        acquisitionMethod: 'method-1',
-        vendorAccount: 'account-1',
-      },
+    kyGet.mockClear().mockImplementation((_url, { searchParams }) => ({
+      json: () => Promise.resolve({ configs: configsByAcquisitionMethod[searchParams.acquisitionMethod] }),
     }));
+    useOkapiKy.mockClear().mockReturnValue({ get: kyGet });
   });
 
-  it('should send an empty vendor account for a line without one', async () => {
-    const { result } = renderTestHook();
-
-    await waitFor(() => expect(result.current.isFetching).toBe(false));
-
-    expect(kyMock.get).toHaveBeenCalledWith(API, expect.objectContaining({
-      searchParams: expect.objectContaining({ acquisitionMethod: 'method-2', vendorAccount: '' }),
-    }));
-  });
-
-  it('should return the matching configs per PO line', async () => {
-    const { result } = renderTestHook();
+  it('should return the ordering integrations that apply to each PO line', async () => {
+    const { result } = renderUseEffectiveExportConfigs();
 
     await waitFor(() => expect(result.current.isFetching).toBe(false));
 
     expect(result.current.configsByLineId).toEqual({
-      'line-1': [{ id: 'config-method-1' }],
-      'line-2': [{ id: 'config-method-1' }],
-      'line-3': [{ id: 'config-method-2' }],
-      'line-4': [],
+      'line-1': configsByAcquisitionMethod.purchase,
+      'line-2': configsByAcquisitionMethod.purchase,
+      'line-3': configsByAcquisitionMethod.gift,
     });
   });
 
-  it('should report a failed lookup', async () => {
-    kyMock.get.mockImplementationOnce(() => ({ json: () => Promise.reject(new Error('Forbidden')) }));
+  it('should look up lines with the same acquisition method and vendor account once', async () => {
+    const { result } = renderUseEffectiveExportConfigs();
 
-    const { result } = renderTestHook();
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+
+    expect(kyGet).toHaveBeenCalledTimes(2);
+    expect(kyGet).toHaveBeenCalledWith('data-export-spring/effective-configs', expect.objectContaining({
+      searchParams: {
+        vendorId,
+        type: 'EDIFACT_ORDERS_EXPORT',
+        acquisitionMethod: 'purchase',
+        vendorAccount: '12345',
+      },
+    }));
+  });
+
+  it('should send an empty vendor account for a line without an account number', async () => {
+    const { result } = renderUseEffectiveExportConfigs();
+
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+
+    expect(kyGet.mock.calls[1][1].searchParams.vendorAccount).toBe('');
+  });
+
+  it('should have no integrations as long as the lookups are running', () => {
+    const { result } = renderUseEffectiveExportConfigs();
+
+    expect(result.current.isFetching).toBe(true);
+    expect(result.current.configsByLineId['line-1']).toEqual([]);
+  });
+
+  it('should report a failed lookup', async () => {
+    kyGet.mockReturnValue({ json: () => Promise.reject(new Error('Not Found')) });
+
+    const { result } = renderUseEffectiveExportConfigs();
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-
-    expect(result.current.configsByLineId['line-1']).toEqual([]);
   });
 });
