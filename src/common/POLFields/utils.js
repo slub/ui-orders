@@ -12,7 +12,10 @@ import {
   PHRESOURCES,
 } from '../../components/POLine/const';
 import { isWorkflowStatusNotPending } from '../../components/PurchaseOrder/util';
-import { POL_FORM_FIELDS } from '../constants';
+import {
+  ORDER_TYPE,
+  POL_FORM_FIELDS,
+} from '../constants';
 
 export const isEresource = (format) => ERESOURCES.includes(format);
 
@@ -26,6 +29,9 @@ export const getExpectedDateFromInterval = (days) => {
     ? dayjs().add(days, 'day').format(DATE_FORMAT)
     : undefined;
 };
+
+// The pieces of an ongoing order are added over years, a date calculated once would be proposed for each of them.
+export const canPrefillExpectedDates = (order) => order?.orderType === ORDER_TYPE.oneTime;
 
 export const getExportConfigLabel = (config) => {
   const { configName, transmissionMethod } = config.exportTypeSpecificParameters?.vendorEdiOrdersExportConfig || {};

@@ -44,6 +44,7 @@ import {
   FieldClaimingInterval,
   FieldClaimSequence,
   FieldBinderyActive,
+  canPrefillExpectedDates,
   handleBinderyActiveFieldChange,
   isBinderyActiveDisabled,
 } from '../../../common/POLFields';
@@ -237,6 +238,7 @@ function POLineDetailsForm({
               vendor={vendor}
               createInventorySetting={createInventorySetting}
               disabled={isPostPendingOrder}
+              prefillExpectedDates={canPrefillExpectedDates(order)}
             />
           </Col>
         </IfFieldVisible>
