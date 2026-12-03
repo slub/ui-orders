@@ -13,6 +13,7 @@ import {
 import { createPOLDataFromInstance } from './Item/util';
 import { POL_FORM_FIELDS } from '../../common/constants';
 import {
+  canPrefillExpectedDates,
   getExpectedDateFromInterval,
   isEresource,
   isOtherResource,
@@ -55,6 +56,7 @@ export const buildInitialPOLineFormValues = ({
       acqMethods,
       customFields,
       essentialInitialValues,
+      order,
       template,
       vendor,
     })
@@ -137,6 +139,7 @@ function buildInitialValuesBasedOnTemplate({
   acqMethods,
   customFields,
   essentialInitialValues,
+  order,
   template,
   vendor,
 }) {
@@ -170,6 +173,8 @@ function buildInitialValuesBasedOnTemplate({
 
   // A format set by the template never passes the order format handler, so prefill here.
   const orderFormat = initialValues[POL_FORM_FIELDS.orderFormat];
+
+  if (!canPrefillExpectedDates(order)) return initialValues;
 
   if (isEresource(orderFormat)) {
     prefillExpectedDate(initialValues, POL_FORM_FIELDS.eresourceExpectedActivation, vendor?.expectedActivationInterval);

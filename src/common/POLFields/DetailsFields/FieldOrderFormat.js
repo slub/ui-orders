@@ -28,15 +28,15 @@ const handleEmpty = (change) => {
 };
 
 // Fills an empty date (undefined, null or '') only; a handler reads its own section, never the one just cleared.
-const prefillExpectedDate = (change, formValues, field, interval) => {
+const prefillExpectedDate = (change, formValues, field, interval, isAllowed) => {
   const expectedDate = getExpectedDateFromInterval(interval);
 
-  if (expectedDate && !get(formValues, field)) {
+  if (isAllowed && expectedDate && !get(formValues, field)) {
     change(field, expectedDate);
   }
 };
 
-const handleElectronic = (change, settings, formValues, vendor) => {
+const handleElectronic = (change, settings, formValues, vendor, prefillExpectedDates) => {
   change(POL_FORM_FIELDS.eresourceCreateInventory, settings.eresource);
 
   const activationDue = get(formValues, POL_FORM_FIELDS.eresourceActivationDue);
@@ -50,10 +50,11 @@ const handleElectronic = (change, settings, formValues, vendor) => {
     formValues,
     POL_FORM_FIELDS.eresourceExpectedActivation,
     vendor?.expectedActivationInterval,
+    prefillExpectedDates,
   );
 };
 
-const handlePhysical = (change, settings, formValues, vendor) => {
+const handlePhysical = (change, settings, formValues, vendor, prefillExpectedDates) => {
   // Bindery's required inventory takes precedence over tenant defaults in both physical formats.
   const createInventory = get(formValues, POL_FORM_FIELDS.isBinderyActive)
     ? OPTION_VALUE_WITH_BINDERY_ACTIVE
@@ -65,35 +66,37 @@ const handlePhysical = (change, settings, formValues, vendor) => {
     formValues,
     POL_FORM_FIELDS.physicalExpectedReceiptDate,
     vendor?.expectedReceiptInterval,
+    prefillExpectedDates,
   );
 };
 
-const handleOther = (change, settings, formValues, vendor) => {
+const handleOther = (change, settings, formValues, vendor, prefillExpectedDates) => {
   change(POL_FORM_FIELDS.physicalCreateInventory, settings.other);
   prefillExpectedDate(
     change,
     formValues,
     POL_FORM_FIELDS.physicalExpectedReceiptDate,
     vendor?.expectedReceiptInterval,
+    prefillExpectedDates,
   );
 };
 
 export const formatHandlers = {
-  [ORDER_FORMATS.electronicResource]: (change, settings, formValues, vendor) => {
+  [ORDER_FORMATS.electronicResource]: (change, settings, formValues, vendor, prefillExpectedDates) => {
     change(POL_FORM_FIELDS.physical, undefined);
-    handleElectronic(change, settings, formValues, vendor);
+    handleElectronic(change, settings, formValues, vendor, prefillExpectedDates);
   },
-  [ORDER_FORMATS.physicalResource]: (change, settings, formValues, vendor) => {
+  [ORDER_FORMATS.physicalResource]: (change, settings, formValues, vendor, prefillExpectedDates) => {
     change(POL_FORM_FIELDS.eresource, undefined);
-    handlePhysical(change, settings, formValues, vendor);
+    handlePhysical(change, settings, formValues, vendor, prefillExpectedDates);
   },
-  [ORDER_FORMATS.other]: (change, settings, formValues, vendor) => {
+  [ORDER_FORMATS.other]: (change, settings, formValues, vendor, prefillExpectedDates) => {
     change(POL_FORM_FIELDS.eresource, undefined);
-    handleOther(change, settings, formValues, vendor);
+    handleOther(change, settings, formValues, vendor, prefillExpectedDates);
   },
-  [ORDER_FORMATS.PEMix]: (change, settings, formValues, vendor) => {
-    handleElectronic(change, settings, formValues, vendor);
-    handlePhysical(change, settings, formValues, vendor);
+  [ORDER_FORMATS.PEMix]: (change, settings, formValues, vendor, prefillExpectedDates) => {
+    handleElectronic(change, settings, formValues, vendor, prefillExpectedDates);
+    handlePhysical(change, settings, formValues, vendor, prefillExpectedDates);
   },
 };
 
@@ -101,6 +104,7 @@ function FieldOrderFormat({
   createInventorySetting,
   disabled,
   formValues,
+  prefillExpectedDates = false,
   required = true,
   vendor,
 }) {
@@ -123,7 +127,7 @@ function FieldOrderFormat({
         });
       }
 
-      (formatHandlers[value] || handleEmpty)(change, createInventorySetting, formValues, vendor);
+      (formatHandlers[value] || handleEmpty)(change, createInventorySetting, formValues, vendor, prefillExpectedDates);
     });
   };
 
@@ -146,6 +150,7 @@ FieldOrderFormat.propTypes = {
   createInventorySetting: PropTypes.object.isRequired,
   disabled: PropTypes.bool,
   formValues: PropTypes.object.isRequired,
+  prefillExpectedDates: PropTypes.bool,
   required: PropTypes.bool,
   vendor: PropTypes.object,
 };
