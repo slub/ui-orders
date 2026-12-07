@@ -2,6 +2,7 @@ import groupBy from 'lodash/groupBy';
 
 import { dayjs } from '@folio/stripes/components';
 
+import { isOrderLineCancelled } from '../../POLine/utils';
 import {
   LINE_EXPORT_STATUS,
   SCHEDULE_PERIOD,
@@ -39,6 +40,8 @@ export const getPreselectedConfig = (configs) => {
 
 export const getLineExportStatus = ({ line, configs, isManualOrder }) => {
   if (line.lastEDIExportDate) return LINE_EXPORT_STATUS.alreadySent;
+
+  if (isOrderLineCancelled(line)) return LINE_EXPORT_STATUS.cancelled;
 
   if (!configs.length) return LINE_EXPORT_STATUS.noMatch;
 

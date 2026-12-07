@@ -22,7 +22,12 @@ import {
 import {
   location,
   order,
+  orderLine,
 } from 'fixtures';
+import { SUBMIT_ACTION_FIELD } from '../../common/constants';
+import { DeprecatedAcqMethodsOpenOrderModal } from '../../common/DeprecatedAcqMethodsOpenOrderModal';
+import { useDeprecatedAcqMethods } from '../../common/hooks';
+import { SUBMIT_ACTION } from './const';
 import POLineForm from './POLineForm';
 
 jest.mock('@folio/stripes-acq-components/lib/AcqUnits/AcqUnitsField', () => {
@@ -49,6 +54,16 @@ jest.mock('../../common/hooks', () => ({
     onExpandAllToggle: jest.fn(),
     collapseAll: mockCollapseAll,
   })),
+  useDeprecatedAcqMethods: jest.fn(() => ({ deprecatedAcqMethods: [] })),
+}));
+jest.mock('../../common/DeprecatedAcqMethodsOpenOrderModal', () => ({
+  DeprecatedAcqMethodsOpenOrderModal: jest.fn(({ onCancel, onSubmit }) => (
+    <div>
+      DeprecatedAcqMethodsOpenOrderModal
+      <button type="button" onClick={onCancel}>cancel open</button>
+      <button type="button" onClick={onSubmit}>submit open</button>
+    </div>
+  )),
 }));
 jest.mock('@folio/stripes/smart-components', () => ({
   ...jest.requireActual('@folio/stripes/smart-components'),
@@ -253,5 +268,131 @@ describe('POLineForm actions', () => {
     const field = screen.getByRole('checkbox', { name: 'ui-orders.poLine.package' });
 
     expect(field).toBeInTheDocument();
+  });
+});
+
+describe('POLineForm "Save & open" with deprecated acquisition methods', () => {
+  const otherLine = { id: 'other-line-id', acquisitionMethod: 'deprecated-method-id' };
+  const lastLine = { id: 'last-line-id', acquisitionMethod: 'deprecated-method-id' };
+  const orderWithLines = {
+    ...defaultProps.order,
+    poLines: [otherLine, orderLine, lastLine],
+  };
+
+  // Without metadata, which needs a stripes object with okapi to be rendered
+  const line = { ...orderLine, metadata: undefined };
+
+  const renderLineForm = () => renderPOLineForm({ initialValues: line, order: orderWithLines });
+  const clickSaveAndOpen = () => user.click(screen.getByTestId('button-save-and-open'));
+
+  const mockDeprecatedAcqMethods = () => useDeprecatedAcqMethods.mockReturnValue({
+    deprecatedAcqMethods: [{ id: 'deprecated-method-id', deprecated: true }],
+  });
+
+  beforeEach(() => {
+    useFunds.mockReturnValue({ funds });
+    useInstanceHoldingsQuery.mockReturnValue({ holdings });
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    useDeprecatedAcqMethods.mockReturnValue({ deprecatedAcqMethods: [] });
+  });
+
+  it('should check the order lines with the edited line as it is in the form', () => {
+    renderPOLineForm({ initialValues: { ...line, acquisitionMethod: 'edited-method-id' }, order: orderWithLines });
+
+    // The edited line keeps its position, so that the warning lists the line numbers in order
+    expect(useDeprecatedAcqMethods).toHaveBeenLastCalledWith([
+      otherLine,
+      expect.objectContaining({ id: line.id, acquisitionMethod: 'edited-method-id' }),
+      lastLine,
+    ]);
+  });
+
+  it('should save and open the order right away when no deprecated methods are used', async () => {
+    renderLineForm();
+
+    await clickSaveAndOpen();
+
+    expect(screen.queryByText('DeprecatedAcqMethodsOpenOrderModal')).not.toBeInTheDocument();
+    expect(defaultProps.onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ [SUBMIT_ACTION_FIELD]: SUBMIT_ACTION.saveAndOpen }),
+    );
+  });
+
+  it('should not save and open the order while the acquisition methods are loading', async () => {
+    // The hook returns no deprecated methods while loading, which must not be taken for "none are used"
+    useDeprecatedAcqMethods.mockReturnValue({ deprecatedAcqMethods: [], isLoading: true });
+    renderLineForm();
+
+    expect(screen.getByTestId('button-save-and-open')).toBeDisabled();
+
+    await clickSaveAndOpen();
+
+    expect(defaultProps.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('should ask for confirmation with the deprecated methods before saving', async () => {
+    mockDeprecatedAcqMethods();
+    renderLineForm();
+
+    await clickSaveAndOpen();
+
+    const { deprecatedAcqMethods, orderNumber } = DeprecatedAcqMethodsOpenOrderModal.mock.lastCall[0];
+
+    expect(screen.getByText('DeprecatedAcqMethodsOpenOrderModal')).toBeInTheDocument();
+    expect(defaultProps.onSubmit).not.toHaveBeenCalled();
+    expect(orderNumber).toBe(orderWithLines.poNumber);
+    expect(deprecatedAcqMethods).toBe(useDeprecatedAcqMethods.mock.results.at(-1).value.deprecatedAcqMethods);
+  });
+
+  it('should save and open the order when the user confirms', async () => {
+    mockDeprecatedAcqMethods();
+    renderLineForm();
+
+    await clickSaveAndOpen();
+    await user.click(screen.getByText('submit open'));
+
+    expect(screen.queryByText('DeprecatedAcqMethodsOpenOrderModal')).not.toBeInTheDocument();
+    expect(defaultProps.onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ [SUBMIT_ACTION_FIELD]: SUBMIT_ACTION.saveAndOpen }),
+    );
+  });
+
+  it('should not open the order with the save shortcut after the user cancelled', async () => {
+    mockDeprecatedAcqMethods();
+    renderLineForm();
+
+    await clickSaveAndOpen();
+    await user.click(screen.getByText('cancel open'));
+    await user.type(screen.getByRole('textbox', { name: /edition/i }), ' updated');
+    HasCommand.mock.calls.at(-1)[0].commands.find(c => c.name === 'save').handler();
+
+    await waitFor(() => expect(defaultProps.onSubmit).toHaveBeenCalled());
+    expect(defaultProps.onSubmit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ [SUBMIT_ACTION_FIELD]: SUBMIT_ACTION.saveAndOpen }),
+    );
+  });
+
+  it('should only show the validation errors for an invalid form', async () => {
+    mockDeprecatedAcqMethods();
+    renderPOLineForm({ initialValues: { ...line, titleOrPackage: '' }, order: orderWithLines });
+
+    await clickSaveAndOpen();
+
+    expect(screen.queryByText('DeprecatedAcqMethodsOpenOrderModal')).not.toBeInTheDocument();
+    expect(defaultProps.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('should neither save nor open the order when the user cancels', async () => {
+    mockDeprecatedAcqMethods();
+    renderLineForm();
+
+    await clickSaveAndOpen();
+    await user.click(screen.getByText('cancel open'));
+
+    expect(screen.queryByText('DeprecatedAcqMethodsOpenOrderModal')).not.toBeInTheDocument();
+    expect(defaultProps.onSubmit).not.toHaveBeenCalled();
   });
 });

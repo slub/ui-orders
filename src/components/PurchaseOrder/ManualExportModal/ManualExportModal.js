@@ -1,7 +1,9 @@
 import PropTypes from 'prop-types';
 import {
+  useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -12,6 +14,7 @@ import {
 import {
   Button,
   Checkbox,
+  Icon,
   Loading,
   MessageBanner,
   Modal,
@@ -25,8 +28,12 @@ import {
   useEffectiveExportConfigs,
   useManualExport,
   useManualExportJobs,
+  useOrderLines,
 } from '../../../common/hooks';
-import { LINE_EXPORT_STATUS } from './constants';
+import {
+  LINE_EXPORT_STATUS,
+  NOT_EXPORTABLE_STATUSES,
+} from './constants';
 import { ManualExportJobStatus } from './ManualExportJobStatus';
 import { ManualExportLineStatus } from './ManualExportLineStatus';
 import { ManualExportMethod } from './ManualExportMethod';
@@ -70,8 +77,7 @@ const getFormatter = ({
         { poLineNumber: line.poLineNumber },
       )}
       checked={isSelected}
-      // The backend skips lines that have an export date.
-      disabled={isSubmitted || !configId || status === LINE_EXPORT_STATUS.alreadySent}
+      disabled={isSubmitted || !configId || NOT_EXPORTABLE_STATUSES.includes(status)}
       onChange={({ target }) => changeLine(line.id, { isSelected: target.checked })}
     />
   ),
@@ -100,12 +106,13 @@ const getFormatter = ({
       </div>
     );
   },
-  method: ({ configId, configs, line, status }) => (
+  method: ({ configId, configs, isSelected, line, status }) => (
     <ManualExportMethod
       configId={configId}
       configs={configs}
       disabled={isSubmitted}
-      onChange={(value) => changeLine(line.id, { configId: value, isSelected: true })}
+      // Choosing the first export method selects the line, changing it keeps the selection.
+      onChange={(value) => changeLine(line.id, { configId: value, isSelected: isSelected || !configId })}
       poLineNumber={line.poLineNumber}
       status={status}
     />
@@ -116,18 +123,26 @@ export const ManualExportModal = ({
   onClose,
   onExported,
   order,
-  poLines,
 }) => {
   const intl = useIntl();
   const showCallout = useShowCallout();
   // What the user changed, by PO line id.
   const [changes, setChanges] = useState({});
 
+  // The query of the order details, loaded again so that the status of the lines is up to date.
+  const {
+    isError: isOrderLinesError,
+    isFetching: isOrderLinesFetching,
+    orderLines,
+  } = useOrderLines({
+    refetchOnMount: 'always',
+    searchParams: { query: `purchaseOrderId==${order.id}` },
+  });
   const {
     configsByLineId,
-    isError,
-    isFetching,
-  } = useEffectiveExportConfigs({ vendorId: order.vendor, poLines });
+    isError: isConfigsError,
+    isFetching: isConfigsFetching,
+  } = useEffectiveExportConfigs({ vendorId: order.vendor, poLines: orderLines });
   const {
     exportResults,
     isLoading: isExporting,
@@ -146,8 +161,10 @@ export const ManualExportModal = ({
 
   // A started export can not be taken back, so the modal counts as submitted from the first request on.
   const isSubmitted = isExporting || Boolean(exportResults);
+  const isError = isOrderLinesError || isConfigsError;
+  const isFetching = isOrderLinesFetching || isConfigsFetching;
 
-  const rows = poLines.map((line) => {
+  const rows = orderLines.map((line) => {
     const configs = configsByLineId[line.id];
     const status = getLineExportStatus({ line, configs, isManualOrder: order.manualPo });
 
@@ -182,12 +199,20 @@ export const ManualExportModal = ({
     }
   };
 
-  // The export date of the lines is set by the export, so they have to be loaded again.
-  const closeModal = () => {
-    if (isSubmitted) onExported();
+  const closeModalRef = useRef();
+
+  closeModalRef.current = () => {
+    // A modal that is opened again while the requests are running would start the export twice.
+    if (isExporting) return;
+
+    // The export date of the lines is set by the export, so they have to be loaded again.
+    if (exportResults) onExported();
 
     onClose();
   };
+
+  // The modal keeps the handler of its first render for the Escape key, so it must not change.
+  const closeModal = useCallback(() => closeModalRef.current(), []);
 
   const isExported = (
     isComplete
@@ -221,6 +246,8 @@ export const ManualExportModal = ({
     { orderNumber: order.poNumber },
   );
 
+  const exportLabel = <FormattedMessage id="ui-orders.manualExport.export" />;
+
   const footer = (
     <ModalFooter>
       <Button
@@ -229,9 +256,10 @@ export const ManualExportModal = ({
         marginBottom0
         onClick={onExport}
       >
-        <FormattedMessage id="ui-orders.manualExport.export" />
+        {isExporting ? <Icon icon="spinner-ellipsis">{exportLabel}</Icon> : exportLabel}
       </Button>
       <Button
+        disabled={isExporting}
         marginBottom0
         onClick={closeModal}
       >
@@ -242,9 +270,13 @@ export const ManualExportModal = ({
 
   const renderContent = () => {
     if (isError) {
+      const errorMessageId = isOrderLinesError
+        ? 'ui-orders.errors.orderLinesNotLoaded'
+        : 'ui-orders.manualExport.loadError';
+
       return (
         <MessageBanner type="error">
-          <FormattedMessage id="ui-orders.manualExport.loadError" />
+          <FormattedMessage id={errorMessageId} />
         </MessageBanner>
       );
     }
@@ -267,7 +299,7 @@ export const ManualExportModal = ({
   return (
     <Modal
       aria-label={modalLabel}
-      dismissible
+      dismissible={!isExporting}
       footer={footer}
       id="manual-export-modal"
       label={modalLabel}
@@ -284,5 +316,4 @@ ManualExportModal.propTypes = {
   onClose: PropTypes.func.isRequired,
   onExported: PropTypes.func.isRequired,
   order: PropTypes.object.isRequired,
-  poLines: PropTypes.arrayOf(PropTypes.object).isRequired,
 };

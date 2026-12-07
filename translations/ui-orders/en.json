@@ -638,6 +638,7 @@
   "manualExport.column.status": "Status",
   "manualExport.selectLine": "Export PO line {poLineNumber}",
   "manualExport.status.alreadySent": "Already sent on {date}",
+  "manualExport.status.cancelled": "Cancelled",
   "manualExport.status.noMatch": "No matching export method",
   "manualExport.status.ambiguous": "Several matching export methods",
   "manualExport.status.scheduled": "Scheduled automatically",

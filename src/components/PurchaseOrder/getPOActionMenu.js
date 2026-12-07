@@ -59,7 +59,7 @@ export function getPOActionMenu({
   const exportedOrderLines = order.poLines.filter(({ lastEDIExportDate }) => lastEDIExportDate);
   const isOrderReexportDisabled = !(isOrderInOpenStatus && !isManualOrder && exportedOrderLines.length);
   // Unlike the scheduled export, the manual one also sends manual orders.
-  const isManualExportDisabled = !(isOrderInOpenStatus && order.poLines.length);
+  const isManualExportDisabled = isUpdateDisabled || !(isOrderInOpenStatus && order.poLines.length);
 
   return ({ onToggle }) => (
     <MenuSection id="order-details-actions">

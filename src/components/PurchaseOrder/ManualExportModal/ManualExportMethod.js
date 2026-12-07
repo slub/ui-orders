@@ -7,7 +7,10 @@ import {
 } from '@folio/stripes/components';
 
 import { getExportConfigLabel } from '../../../common/POLFields';
-import { LINE_EXPORT_STATUS } from './constants';
+import {
+  LINE_EXPORT_STATUS,
+  NOT_EXPORTABLE_STATUSES,
+} from './constants';
 import { isDefaultConfig } from './utils';
 
 export const ManualExportMethod = ({
@@ -20,7 +23,7 @@ export const ManualExportMethod = ({
 }) => {
   const intl = useIntl();
 
-  if ([LINE_EXPORT_STATUS.alreadySent, LINE_EXPORT_STATUS.noMatch].includes(status)) return <NoValue />;
+  if ([...NOT_EXPORTABLE_STATUSES, LINE_EXPORT_STATUS.noMatch].includes(status)) return <NoValue />;
 
   if (configs.length === 1) return getExportConfigLabel(configs[0]);
 

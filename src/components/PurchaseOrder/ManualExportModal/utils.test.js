@@ -1,4 +1,8 @@
 import { dayjs } from '@folio/stripes/components';
+import {
+  PAYMENT_STATUS,
+  RECEIPT_STATUS,
+} from '@folio/stripes-acq-components';
 
 import { LINE_EXPORT_STATUS } from './constants';
 import {
@@ -80,6 +84,21 @@ describe('getLineExportStatus', () => {
     const exportedLine = { ...line, lastEDIExportDate: '2026-11-30T10:00:00.000Z' };
 
     expect(getLineExportStatus({ line: exportedLine, configs: [config] })).toBe(LINE_EXPORT_STATUS.alreadySent);
+  });
+
+  it('should tell a cancelled line', () => {
+    const cancelledLine = {
+      ...line,
+      paymentStatus: PAYMENT_STATUS.cancelled,
+      receiptStatus: RECEIPT_STATUS.cancelled,
+    };
+
+    expect(getLineExportStatus({ line: cancelledLine, configs: [config] })).toBe(LINE_EXPORT_STATUS.cancelled);
+    expect(getLineExportStatus({ line: cancelledLine, configs: [] })).toBe(LINE_EXPORT_STATUS.cancelled);
+    expect(getLineExportStatus({
+      line: { ...cancelledLine, lastEDIExportDate: '2026-11-30T10:00:00.000Z' },
+      configs: [config],
+    })).toBe(LINE_EXPORT_STATUS.alreadySent);
   });
 
   it('should tell a line without a matching integration', () => {

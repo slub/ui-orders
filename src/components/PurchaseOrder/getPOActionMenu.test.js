@@ -60,6 +60,15 @@ describe('getPOActionMenu', () => {
       expect(getManualExportButton()).toBeDisabled();
     });
 
+    it.each([
+      ['as long as the restrictions are loaded', { isRestrictionsLoading: true }],
+      ['for a user who is not allowed to edit the order', { restrictions: { protectUpdate: true } }],
+    ])('should be disabled %s', (_name, props) => {
+      renderPOActionMenu(props);
+
+      expect(getManualExportButton()).toBeDisabled();
+    });
+
     it('should be disabled for an order without PO lines', () => {
       renderPOActionMenu({ order: { ...defaultProps.order, poLines: [] } });
 

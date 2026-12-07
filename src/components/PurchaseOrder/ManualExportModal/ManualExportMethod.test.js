@@ -78,6 +78,7 @@ describe('ManualExportMethod', () => {
 
   it.each([
     LINE_EXPORT_STATUS.alreadySent,
+    LINE_EXPORT_STATUS.cancelled,
     LINE_EXPORT_STATUS.noMatch,
   ])('should show no integration for a line with the status "%s"', (status) => {
     renderManualExportMethod({ status });
