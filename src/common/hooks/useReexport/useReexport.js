@@ -1,5 +1,5 @@
 import { useMutation } from 'react-query';
-import { chunk } from 'lodash';
+import { chunk, omit } from 'lodash';
 
 import { useOkapiKy } from '@folio/stripes/core';
 import { LINES_API } from '@folio/stripes-acq-components';
@@ -18,7 +18,8 @@ export const useReexport = () => {
       return Promise.all(linesChunk.map(line => {
         return ky.put(`${LINES_API}/${line.id}`, {
           json: {
-            ...line,
+            // Left out and not set to null: "orders" before 13.1 rejects the field.
+            ...omit(line, 'lastExport'),
             lastEDIExportDate: null,
           },
         }).json();

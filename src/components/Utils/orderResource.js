@@ -77,7 +77,10 @@ export const cloneOrder = async (order, mutator, orderNumberMutator, lines) => {
 
   if (lines) {
     clonedOrder.poLines = lines.map(line => ({
-      ...omit(line, ['id', 'purchaseOrderId', 'metadata', 'paymentStatus', 'receiptStatus', 'lastEDIExportDate']),
+      ...omit(
+        line,
+        ['id', 'purchaseOrderId', 'metadata', 'paymentStatus', 'receiptStatus', 'lastEDIExportDate', 'lastExport'],
+      ),
       fundDistribution: line.fundDistribution?.map(fund => omit(fund, ['encumbrance'])),
     }));
   }

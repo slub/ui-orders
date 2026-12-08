@@ -13,9 +13,10 @@ const wrapper = ({ children }) => (
   </QueryClientProvider>
 );
 
+const lastExport = { transmissionMethod: 'Email' };
 const poLines = [
-  { ...orderLine, lastEDIExportDate: '2022-90-31T00:00:00.000Z' },
-  { ...orderLine, lastEDIExportDate: '2022-90-31T00:00:00.000Z' },
+  { ...orderLine, lastEDIExportDate: '2022-90-31T00:00:00.000Z', lastExport },
+  { ...orderLine, lastEDIExportDate: '2022-90-31T00:00:00.000Z', lastExport },
   { ...orderLine },
 ];
 
@@ -41,5 +42,18 @@ describe('useReexport', () => {
     expect(kyMock.put).toHaveBeenCalledTimes(
       poLines.filter(({ lastEDIExportDate }) => lastEDIExportDate).length,
     );
+  });
+
+  it('should clear the last export details of the PO Lines', async () => {
+    const { result } = renderHook(() => useReexport(), { wrapper });
+
+    await result.current.reExport(poLines);
+
+    expect(kyMock.put).toHaveBeenCalledTimes(2);
+    kyMock.put.mock.calls.forEach(([, { json }]) => {
+      expect(json.id).toBe(orderLine.id);
+      expect(json.lastEDIExportDate).toBeNull();
+      expect(json).not.toHaveProperty('lastExport');
+    });
   });
 });
