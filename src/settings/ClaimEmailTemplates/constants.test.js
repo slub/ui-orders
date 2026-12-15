@@ -26,13 +26,13 @@ describe('CLAIM_EMAIL_TOKENS', () => {
     const previewFormat = tokensReducer(CLAIM_EMAIL_TOKENS);
     const [firstOrder] = CLAIM_SAMPLE_PREVIEW_CONTEXT.orders;
     const [firstOrderLine] = firstOrder.orderLines;
-    const sequencedPiece = firstOrderLine.orderLine.pieces.at(-1);
+    const sequencedPiece = firstOrderLine.orderLine.pieces.find(({ claim }) => claim);
 
     expect(previewFormat['organization.name']).toBe(CLAIM_SAMPLE_PREVIEW_CONTEXT.organization.name);
     expect(previewFormat['order.poNumber']).toBe(firstOrder.order.poNumber);
     expect(previewFormat['orderLine.poLineNumber']).toBe(firstOrderLine.orderLine.poLineNumber);
     expect(previewFormat.displaySummary).toBe(sequencedPiece.displaySummary);
-    expect(previewFormat['claimSequence.stage']).toBe(String(sequencedPiece.claimSequence.stage));
+    expect(previewFormat['claim.sequence.stage']).toBe(String(sequencedPiece.claim.sequence.stage));
   });
 
   it('should separate the claim templates from the order templates by scope', () => {

@@ -1,15 +1,15 @@
 /**
  * Sample context sent to mod-template-engine for the preview of claim email
- * templates. It is the backend's draft of the payload the claim export will
- * build (Markus, 2026-10-27): the order email context (see
+ * templates. It mirrors the payload mod-data-export-worker builds for the
+ * claims email (MODEXPW-665, MODEXPW-668): the order email context (see
  * `EmailTemplates/samplePreviewContext.js`) with a `pieces[]` loop inside
- * each order line. Kept verbatim so a template that works in the preview
- * works against the export as well; replace it when the payload changes.
+ * each order line. The preview is only faithful as long as the two stay in
+ * sync.
  *
- * Pieces claimed through a claim sequence carry `claimSequence.stage`; pieces
- * claimed manually through the previous workflow have no `claimSequence` at
- * all and keep getting a new claim date instead. Templates tell the two apart
- * with Handlebars conditions inside the pieces loop.
+ * Pieces claimed through a claim sequence carry `claim.sequence.stage`, the
+ * stage of the claim being sent; pieces claimed by interval have no `claim`
+ * at all. Templates tell the two apart with the `where` and `anyWhere`
+ * helpers.
  */
 
 export const CLAIM_SAMPLE_PREVIEW_CONTEXT = {
@@ -107,25 +107,30 @@ export const CLAIM_SAMPLE_PREVIEW_CONTEXT = {
             },
             pieces: [
               {
+                title: 'Bibliotheksforum Aktuell',
                 displaySummary: 'Heft 3/2027',
                 enumeration: 'Jg. 12, Nr. 3',
                 chronology: 'März 2027',
                 format: 'Physical',
+                supplement: false,
                 receiptDate: '2027-03-01',
-                claimingInterval: 14,
                 externalNote: 'Second reminder – please deliver urgently',
+                claim: {
+                  sequence: {
+                    id: '6f0e3a3c-6a7d-4b4b-9d3f-1c2b3a4d5e6f',
+                    stage: 2,
+                  },
+                },
               },
               {
+                title: 'Bibliotheksforum Aktuell',
                 displaySummary: 'Heft 4/2027',
                 enumeration: 'Jg. 12, Nr. 4',
                 chronology: 'April 2027',
                 format: 'Physical',
+                supplement: false,
                 receiptDate: '2027-04-01',
-                claimingInterval: 21,
                 externalNote: 'Please confirm delivery date',
-                claimSequence: {
-                  stage: 2,
-                },
               },
             ],
           },
