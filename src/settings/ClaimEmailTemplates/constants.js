@@ -26,22 +26,23 @@ export const CLAIM_TOKEN_SECTIONS = {
 // Handlebars section name wrapped around inserted piece tokens.
 export const PIECES_LOOP_TAG = 'orderLine.pieces';
 
-// Preview values come from the last piece: it is the one claimed through a
-// claim sequence, pieces claimed manually have no `claimSequence`.
+// Preview values come from the piece claimed through a claim sequence;
+// pieces claimed by interval have no `claim`.
 const [firstOrderLine] = CLAIM_SAMPLE_PREVIEW_CONTEXT.orders[0].orderLines;
-const sequencedPiece = firstOrderLine.orderLine.pieces.at(-1);
+const sequencedPiece = firstOrderLine.orderLine.pieces.find(({ claim }) => claim);
 
 export const CLAIM_EMAIL_TOKENS = {
   ...buildOrderEmailTokens(CLAIM_SAMPLE_PREVIEW_CONTEXT),
   [CLAIM_TOKEN_SECTIONS.PIECES]: buildTokens(sequencedPiece, [
+    'title',
     'displaySummary',
     'enumeration',
     'chronology',
     'format',
+    'supplement',
     'receiptDate',
-    'claimingInterval',
     'externalNote',
-    'claimSequence.stage',
+    'claim.sequence.stage',
   ]),
 };
 
